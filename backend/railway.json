@@ -1,0 +1,7 @@
+# Railway.json - deploy config for Railway.app
+{
+  "$schema": "https://railway.app/railway.schema.json",
+  "build": {
+    "builder": "NIXPACKS"
+  }
+}

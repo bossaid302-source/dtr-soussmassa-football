@@ -1,0 +1,67 @@
+version: "3.9"
+
+services:
+  # PostgreSQL
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dtr_souss_massa
+      POSTGRES_USER: dtr
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-dtr_secret_2025}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dtr -d dtr_souss_massa"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Backend API
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://dtr:${DB_PASSWORD:-dtr_secret_2025}@db:5432/dtr_souss_massa?schema=public
+      JWT_SECRET: ${JWT_SECRET:-dtr-souss-massa-jwt-secret-2025}
+      JWT_EXPIRES_IN: 7d
+      PORT: 3000
+    volumes:
+      - uploads:/app/uploads
+
+  # Web Dashboard
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${PUBLIC_URL:-http://localhost:3000}/api
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      NEXT_PUBLIC_API_URL: ${PUBLIC_URL:-http://localhost:3000}/api
+
+  # Nginx reverse proxy
+  nginx:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    depends_on:
+      - backend
+      - web
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - uploads_data:/uploads
+
+volumes:
+  pgdata:
+  uploads:
+  uploads_data:
+

@@ -1,0 +1,20 @@
+{
+  "expo": {
+    "name": "DTR Souss Massa",
+    "slug": "dtr-souss-massa-football",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "assetBundlePatterns": ["**/*"],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "ma.dtr.soussmassa.football"
+    },
+    "android": {
+      "package": "ma.dtr.soussmassa.football"
+    },
+    "extra": {
+      "apiUrl": "http://localhost:3000/api"
+    }
+  }
+}
