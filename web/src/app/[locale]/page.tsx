@@ -1,9 +1,17 @@
 import Link from 'next/link';
-import { getTranslations } from 'next-intl/server';
+import { defaultLocale } from '@/i18n';
+
+async function getMessages(locale: string) {
+  try {
+    return (await import(`../../messages/${locale}.json`)).default;
+  } catch {
+    return (await import(`../../messages/${defaultLocale}.json`)).default;
+  }
+}
 
 export default async function HomePage({ params: { locale } }: { params: { locale: string } }) {
-  const t = await getTranslations({ locale, namespace: 'app' });
-  const tHome = await getTranslations({ locale, namespace: 'home' });
+  const messages = await getMessages(locale);
+  const t = (ns: string, key: string) => messages?.[ns]?.[key] ?? key;
 
   return (
     <main className="relative flex min-h-screen items-center justify-center overflow-hidden bg-gradient-to-br from-dark-800 via-dark-700 to-primary-900 football-pattern">
@@ -20,22 +28,22 @@ export default async function HomePage({ params: { locale } }: { params: { local
         </div>
 
         <h1 className="mb-3 text-3xl font-extrabold text-white md:text-4xl">
-          {t('title')}
+          {t('app', 'title')}
         </h1>
-        <p className="mb-10 text-lg text-primary-300/80">{t('subtitle')}</p>
+        <p className="mb-10 text-lg text-primary-300/80">{t('app', 'subtitle')}</p>
 
         <div className="flex flex-col gap-4 sm:flex-row sm:justify-center">
           <Link
             href={`/${locale}/login`}
             className="group relative overflow-hidden rounded-xl bg-gradient-to-r from-primary-500 to-primary-600 px-8 py-4 text-lg font-bold text-white shadow-glow transition-all duration-300 hover:from-primary-600 hover:to-primary-700 hover:shadow-xl hover:-translate-y-0.5"
           >
-            <span className="relative z-10">{tHome('loginButton')}</span>
+            <span className="relative z-10">{t('home', 'loginButton')}</span>
           </Link>
           <Link
             href={`/${locale}/public`}
             className="group rounded-xl border-2 border-white/20 px-8 py-4 text-lg font-bold text-white/90 backdrop-blur-sm transition-all duration-300 hover:border-accent/50 hover:bg-white/5 hover:text-accent-light hover:-translate-y-0.5"
           >
-            {tHome('publicButton')}
+            {t('home', 'publicButton')}
           </Link>
         </div>
 

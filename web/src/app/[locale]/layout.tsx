@@ -1,9 +1,8 @@
 import type { Metadata, Viewport } from 'next';
-import { NextIntlClientProvider } from 'next-intl';
-import { getMessages } from 'next-intl/server';
 import { notFound } from 'next/navigation';
-import { locales } from '@/i18n';
+import { locales, defaultLocale } from '@/i18n';
 import { AuthProvider } from '@/lib/auth-context';
+import { I18nWrapper } from './i18n-wrapper';
 import '../globals.css';
 
 export const metadata: Metadata = {
@@ -34,6 +33,14 @@ export const viewport: Viewport = {
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
+async function loadMessages(locale: string) {
+  try {
+    return (await import(`../../messages/${locale}.json`)).default;
+  } catch {
+    return (await import(`../../messages/${defaultLocale}.json`)).default;
+  }
+}
+
 export default async function LocaleLayout({
   children,
   params: { locale },
@@ -43,7 +50,7 @@ export default async function LocaleLayout({
 }) {
   if (!locales.includes(locale as (typeof locales)[number])) notFound();
 
-  const messages = await getMessages();
+  const messages = await loadMessages(locale);
   const dir = locale === 'ar' ? 'rtl' : 'ltr';
 
   return (
@@ -55,9 +62,9 @@ export default async function LocaleLayout({
         <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
       </head>
       <body className="min-h-screen bg-gray-50 text-gray-900">
-        <NextIntlClientProvider messages={messages}>
+        <I18nWrapper messages={messages} locale={locale}>
           <AuthProvider>{children}</AuthProvider>
-        </NextIntlClientProvider>
+        </I18nWrapper>
         <script
           dangerouslySetInnerHTML={{
             __html: `if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{})}`,

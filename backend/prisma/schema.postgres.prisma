@@ -1,0 +1,360 @@
+// Schema Prisma - DTR Souss Massa Football
+// يغطي: المستخدمون/الأدوار، الأقاليم/الأندية، المنافسات/المباريات/الترتيب،
+// الأنشطة الموازية، اللاعبون الواعدون، المنتخبات الجهوية، المستندات، الوسائط، المزامنة.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ------------------------- المستخدمون والصلاحيات -------------------------
+
+enum RoleName {
+  PRESIDENT_TECHNIQUE
+  CONSEILLER_TECHNIQUE
+  COORDINATEUR_REGIONAL
+  ENTRAINEUR
+  CLUB_VIEWER
+}
+
+model Role {
+  id    Int      @id @default(autoincrement())
+  name  RoleName @unique
+  users User[]
+}
+
+model Region {
+  id            Int            @id @default(autoincrement())
+  name          String
+  clubs         Club[]
+  users         User[]
+  activities    Activity[]
+  players       Player[]
+  createdAt     DateTime       @default(now())
+}
+
+model Club {
+  id        Int      @id @default(autoincrement())
+  name      String
+  region    Region   @relation(fields: [regionId], references: [id])
+  regionId  Int
+  logoUrl   String?
+  contact   String?
+  users     User[]
+  players   Player[]
+  teamsInCompetition TeamInCompetition[]
+  createdAt DateTime @default(now())
+}
+
+model User {
+  id                 Int      @id @default(autoincrement())
+  fullName           String
+  email              String   @unique
+  phone              String?
+  passwordHash       String
+  role               Role     @relation(fields: [roleId], references: [id])
+  roleId             Int
+  region             Region?  @relation(fields: [regionId], references: [id])
+  regionId           Int?
+  club               Club?    @relation(fields: [clubId], references: [id])
+  clubId             Int?
+  preferredLanguage  String   @default("ar") // ar | fr
+  isActive           Boolean  @default(true)
+  createdAt          DateTime @default(now())
+
+  uploadedDocuments  Document[]
+  uploadedMedia      MediaFile[]
+  evaluationsGiven   PlayerEvaluation[]
+  discoveredPlayers  Player[]           @relation("DiscoveredBy")
+  nationalTeamStaff  NationalTeamStaff[]
+}
+
+// ------------------------- المنافسات والمباريات والترتيب -------------------------
+
+model Season {
+  id           Int           @id @default(autoincrement())
+  label        String        // "2025/2026"
+  startDate    DateTime
+  endDate      DateTime
+  competitions Competition[]
+}
+
+enum CompetitionType {
+  LIGUE
+  COUPE
+  TOURNOI
+}
+
+model Competition {
+  id        Int                 @id @default(autoincrement())
+  season    Season              @relation(fields: [seasonId], references: [id])
+  seasonId  Int
+  name      String
+  type      CompetitionType
+  category  String              // ex: "U15 Garçons", "Seniors Dames"
+  status    String              @default("planifiée")
+  groups    CompetitionGroup[]
+  createdAt DateTime            @default(now())
+}
+
+model CompetitionGroup {
+  id            Int                 @id @default(autoincrement())
+  competition   Competition         @relation(fields: [competitionId], references: [id])
+  competitionId Int
+  name          String              // "Poule A"
+  teams         TeamInCompetition[]
+  matches       Match[]
+  standings     Standing[]
+}
+
+model TeamInCompetition {
+  id       Int              @id @default(autoincrement())
+  group    CompetitionGroup @relation(fields: [groupId], references: [id])
+  groupId  Int
+  club     Club             @relation(fields: [clubId], references: [id])
+  clubId   Int
+
+  homeMatches Match[]  @relation("HomeTeam")
+  awayMatches Match[]  @relation("AwayTeam")
+  standings   Standing[]
+
+  @@unique([groupId, clubId])
+}
+
+enum MatchStatus {
+  PROGRAMMEE
+  JOUEE
+  REPORTEE
+  ANNULEE
+}
+
+model Match {
+  id           Int                @id @default(autoincrement())
+  group        CompetitionGroup   @relation(fields: [groupId], references: [id])
+  groupId      Int
+  homeTeam     TeamInCompetition  @relation("HomeTeam", fields: [homeTeamId], references: [id])
+  homeTeamId   Int
+  awayTeam     TeamInCompetition  @relation("AwayTeam", fields: [awayTeamId], references: [id])
+  awayTeamId   Int
+  matchday     Int
+  scheduledAt  DateTime
+  venue        String?
+  status       MatchStatus        @default(PROGRAMMEE)
+  result       MatchResult?
+  clientUuid   String?            @unique // لدعم المزامنة من الموبايل
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+}
+
+model MatchResult {
+  match      Match   @relation(fields: [matchId], references: [id])
+  matchId    Int     @id
+  homeScore  Int
+  awayScore  Int
+  referee    String?
+  notes      String?
+  enteredBy  Int?
+  updatedAt  DateTime @updatedAt
+}
+
+model Standing {
+  id            Int                @id @default(autoincrement())
+  group         CompetitionGroup   @relation(fields: [groupId], references: [id])
+  groupId       Int
+  team          TeamInCompetition  @relation(fields: [teamId], references: [id])
+  teamId        Int
+  played        Int                @default(0)
+  won           Int                @default(0)
+  draw          Int                @default(0)
+  lost          Int                @default(0)
+  goalsFor      Int                @default(0)
+  goalsAgainst  Int                @default(0)
+  points        Int                @default(0)
+  rank          Int?
+  updatedAt     DateTime           @updatedAt
+
+  @@unique([groupId, teamId])
+}
+
+// ------------------------- الأنشطة الموازية -------------------------
+
+model Activity {
+  id           Int                    @id @default(autoincrement())
+  title        String
+  type         String                 // "أطباق كروية" | "دوريات" | "مهرجانات" | "مسابقات"
+  region       Region?                @relation(fields: [regionId], references: [id])
+  regionId     Int?
+  startDate    DateTime
+  endDate      DateTime
+  description  String?
+  status       String                 @default("planifiée")
+  participants ActivityParticipant[]
+  createdAt    DateTime               @default(now())
+}
+
+model ActivityParticipant {
+  id              Int      @id @default(autoincrement())
+  activity        Activity @relation(fields: [activityId], references: [id])
+  activityId      Int
+  participantType String   // "club" | "player" | "coach"
+  participantId   Int
+}
+
+// ------------------------- اللاعبون الواعدون (Scouting) -------------------------
+
+model Player {
+  id                Int                 @id @default(autoincrement())
+  firstName         String
+  lastName          String
+  birthdate         DateTime
+  gender            String              // "M" | "F"
+  club              Club?               @relation(fields: [clubId], references: [id])
+  clubId            Int?
+  region            Region?             @relation(fields: [regionId], references: [id])
+  regionId          Int?
+  position          String?
+  guardianContact   String?
+  discoveredBy      User?               @relation("DiscoveredBy", fields: [discoveredById], references: [id])
+  discoveredById    Int?
+  discoveryDate     DateTime?
+  status            String              @default("en observation") // en observation | retenu | rejeté
+  notes             String?
+  createdAt         DateTime            @default(now())
+
+  evaluations       PlayerEvaluation[]
+  mediaFiles        MediaFile[]         @relation("PlayerMedia")
+  nationalTeamCalls NationalTeamPlayer[]
+}
+
+model PlayerEvaluation {
+  id              Int      @id @default(autoincrement())
+  player          Player   @relation(fields: [playerId], references: [id])
+  playerId        Int
+  evaluator       User     @relation(fields: [evaluatorId], references: [id])
+  evaluatorId     Int
+  evalDate        DateTime @default(now())
+  technicalScore  Int
+  physicalScore   Int
+  mentalScore     Int
+  overallRating   Float
+  comments        String?
+}
+
+// ------------------------- المنتخبات الجهوية -------------------------
+
+model NationalTeam {
+  id            Int                    @id @default(autoincrement())
+  gender        String                 // "M" | "F"
+  ageCategory   String                 // "U13" | "U15" | "U17" | "U19" | ...
+  name          String
+  players       NationalTeamPlayer[]
+  staff         NationalTeamStaff[]
+  events        TeamEvent[]
+  programs      DevelopmentProgram[]
+}
+
+model NationalTeamPlayer {
+  id             Int          @id @default(autoincrement())
+  team           NationalTeam @relation(fields: [teamId], references: [id])
+  teamId         Int
+  player         Player       @relation(fields: [playerId], references: [id])
+  playerId       Int
+  joinedAt       DateTime     @default(now())
+  status         String       @default("actif")
+
+  @@unique([teamId, playerId])
+}
+
+model NationalTeamStaff {
+  id         Int          @id @default(autoincrement())
+  team       NationalTeam @relation(fields: [teamId], references: [id])
+  teamId     Int
+  user       User         @relation(fields: [userId], references: [id])
+  userId     Int
+  roleInTeam String       // "coach" | "assistant" | "medic"
+}
+
+model TeamEvent {
+  id          Int                    @id @default(autoincrement())
+  team        NationalTeam           @relation(fields: [teamId], references: [id])
+  teamId      Int
+  type        String                 // "match" | "entrainement" | "stage" | "rassemblement"
+  startAt     DateTime
+  endAt       DateTime?
+  location    String?
+  opponent    String?
+  description String?
+  attendance  TeamEventAttendance[]
+  clientUuid  String?                @unique
+}
+
+model TeamEventAttendance {
+  id         Int       @id @default(autoincrement())
+  event      TeamEvent @relation(fields: [eventId], references: [id])
+  eventId    Int
+  personType String    // "player" | "staff"
+  personId   Int
+  present    Boolean   @default(true)
+}
+
+model DevelopmentProgram {
+  id           Int          @id @default(autoincrement())
+  team         NationalTeam @relation(fields: [teamId], references: [id])
+  teamId       Int
+  title        String
+  objectives   String?
+  periodStart  DateTime
+  periodEnd    DateTime
+}
+
+// ------------------------- المستندات الإدارية والوسائط -------------------------
+
+model Document {
+  id                 Int         @id @default(autoincrement())
+  title              String
+  docType            String      // "courrier_entrant" | "courrier_sortant" | "rapport" | "decision"
+  referenceNumber    String?
+  docDate            DateTime
+  sender             String?
+  recipient          String?
+  relatedEntityType  String?
+  relatedEntityId    Int?
+  uploadedBy         User        @relation(fields: [uploadedById], references: [id])
+  uploadedById       Int
+  confidentiality    String      @default("interne") // "public" | "interne"
+  mediaFiles         MediaFile[] @relation("DocumentMedia")
+  createdAt          DateTime    @default(now())
+}
+
+model MediaFile {
+  id            Int      @id @default(autoincrement())
+  ownerType     String   // "player" | "document" | "activity" | "match" | "team_event"
+  ownerId       Int
+  fileType      String   // "image" | "video" | "pdf" | "docx" | "xlsx"
+  fileUrl       String
+  thumbnailUrl  String?
+  uploadedBy    User     @relation(fields: [uploadedById], references: [id])
+  uploadedById  Int
+  uploadedAt    DateTime @default(now())
+
+  player        Player?   @relation("PlayerMedia", fields: [playerRefId], references: [id])
+  playerRefId   Int?
+  document      Document? @relation("DocumentMedia", fields: [documentRefId], references: [id])
+  documentRefId Int?
+}
+
+// ------------------------- سجل التدقيق (للمزامنة/التعارضات) -------------------------
+
+model AuditLog {
+  id         Int      @id @default(autoincrement())
+  entityType String
+  entityId   Int?
+  action     String   // "create" | "update" | "delete" | "sync_conflict"
+  userId     Int?
+  payload    Json?
+  createdAt  DateTime @default(now())
+}

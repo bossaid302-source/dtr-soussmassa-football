@@ -1,7 +1,13 @@
-# Railway.json - deploy config for Railway.app
 {
   "$schema": "https://railway.app/railway.schema.json",
   "build": {
-    "builder": "NIXPACKS"
+    "builder": "NIXPACKS",
+    "buildCommand": "cp prisma/schema.postgres.prisma prisma/schema.prisma && npx prisma generate && npx prisma db push --skip-generate && npm run build"
+  },
+  "deploy": {
+    "startCommand": "npm run start:prod",
+    "healthcheckPath": "/api/auth/login",
+    "restartPolicyType": "ON_FAILURE",
+    "restartPolicyMaxRetries": 5
   }
 }
